@@ -104,6 +104,7 @@ if (window.Lenis) {
     });
 
     lenis.on('scroll', ({ animatedScroll }) => {
+        if (typeof ScrollTrigger !== 'undefined') ScrollTrigger.update();
         if (!heroVisualStack) return;
         // Parallax sutil para dar profundidad al hero sin distraer
         const y = Math.min(cinematicMode ? 38 : 24, animatedScroll * (cinematicMode ? 0.06 : 0.045));
@@ -144,54 +145,120 @@ document.querySelectorAll('a[href^="#"]').forEach((link) => {
     });
 });
 
-// ===== AOS — Animate On Scroll (blur + fade + slide) =====
-const aosSelectors = [
-    '.reason-card',
-    '.service-card',
-    '.testimonial-card',
-    '.step',
-    '.stat-item',
-    '.sl-feature',
-    '.quote-wrap',
-    '.quote-form-card',
-    '.faq-item',
-    '.section-header',
-    '.cta-card',
-    '.coverage-inner',
-    '.inline-cta',
-    '.product-card',
-    '.video-player-card',
-];
+// ===== GSAP & SCROLLTRIGGER ANIMATIONS =====
+if (typeof gsap !== 'undefined' && typeof ScrollTrigger !== 'undefined') {
+    gsap.registerPlugin(ScrollTrigger);
 
-const aosElements = document.querySelectorAll(aosSelectors.join(','));
+    // 1. Hero Timeline
+    const heroTl = gsap.timeline({ defaults: { ease: "power3.out" } });
+    heroTl.from(".badge", { y: -20, opacity: 0, duration: 0.6, delay: 0.2 })
+          .from(".hero-brand-logo", { scale: 0.8, opacity: 0, rotation: -15, duration: 0.8 }, "-=0.4")
+          .from(".hero-title", { y: 30, opacity: 0, duration: 0.8 }, "-=0.6")
+          .from(".hero-sub", { y: 20, opacity: 0, duration: 0.6 }, "-=0.6")
+          .from(".hero-ctas > *", { y: 20, opacity: 0, stagger: 0.1, duration: 0.5 }, "-=0.4")
+          .from(".hero-trust .trust-item", { x: -20, opacity: 0, stagger: 0.1, duration: 0.5 }, "-=0.3")
+          .from(".hero-visual-stack > *", { 
+              x: 40, opacity: 0, stagger: 0.2, duration: 1, ease: "back.out(1.2)" 
+          }, "-=1");
 
-if ('IntersectionObserver' in window) {
-    const aosObserver = new IntersectionObserver((entries) => {
-        entries.forEach((entry) => {
-            if (entry.isIntersecting) {
-                entry.target.classList.add('aos-visible');
-                aosObserver.unobserve(entry.target);
+    // Parallax for glows
+    gsap.to(".hero-glow-1", {
+        yPercent: 30, xPercent: -20,
+        ease: "none",
+        scrollTrigger: { trigger: ".hero", start: "top top", end: "bottom top", scrub: true }
+    });
+    gsap.to(".hero-glow-2", {
+        yPercent: -30, xPercent: 20,
+        ease: "none",
+        scrollTrigger: { trigger: ".hero", start: "top top", end: "bottom top", scrub: true }
+    });
+
+    // 2. CSS Lock Pins Animation
+    if (document.querySelector(".tech-lock-cylinder")) {
+        const lockTrigger = {
+            trigger: ".tech-lock-cylinder",
+            start: "top 80%",
+            toggleActions: "play none none reverse"
+        };
+        gsap.from(".pin", {
+            y: -15,
+            opacity: 0,
+            stagger: 0.1,
+            duration: 0.5,
+            ease: "back.out(2)",
+            scrollTrigger: lockTrigger
+        });
+        gsap.from(".crosshair", {
+            scale: 0,
+            rotation: 90,
+            stagger: 0.1,
+            duration: 0.6,
+            scrollTrigger: lockTrigger
+        });
+    }
+
+    // 3. Magnetic Hover Buttons
+    if (window.matchMedia("(hover: hover)").matches) {
+        const magneticButtons = document.querySelectorAll('.btn-shiny, .btn-accent, .nav-cta, .btn-whatsapp');
+        magneticButtons.forEach(btn => {
+            btn.addEventListener('mousemove', (e) => {
+                const rect = btn.getBoundingClientRect();
+                const x = (e.clientX - rect.left) - rect.width / 2;
+                const y = (e.clientY - rect.top) - rect.height / 2;
+                gsap.to(btn, {
+                    x: x * 0.2,
+                    y: y * 0.2,
+                    duration: 0.2,
+                    ease: "power2.out"
+                });
+            });
+            btn.addEventListener('mouseleave', () => {
+                gsap.to(btn, {
+                    x: 0,
+                    y: 0,
+                    duration: 0.5,
+                    ease: "elastic.out(1, 0.3)"
+                });
+            });
+        });
+    }
+
+    // 4. Staggered reveal for Cards
+    const staggerSelectors = [
+        ".service-card",
+        ".sl-feature",
+        ".testimonial-card",
+        ".faq-item",
+        ".quote-wrap"
+    ];
+
+    staggerSelectors.forEach(selector => {
+        if (document.querySelectorAll(selector).length > 0) {
+            ScrollTrigger.batch(selector, {
+                onEnter: batch => gsap.fromTo(batch, 
+                    { opacity: 0, y: 40, scale: 0.95 },
+                    { opacity: 1, y: 0, scale: 1, duration: 0.6, stagger: 0.15, ease: "back.out(1.2)", overwrite: true }
+                ),
+                start: "top 85%"
+            });
+        }
+    });
+
+    // 5. Map Coverage Reveal
+    if (document.querySelector(".cities-cloud")) {
+        gsap.from(".city-pill", {
+            opacity: 0,
+            scale: 0.5,
+            y: 20,
+            stagger: 0.05,
+            duration: 0.5,
+            ease: "back.out(1.5)",
+            scrollTrigger: {
+                trigger: ".cities-cloud",
+                start: "top 85%"
             }
         });
-    }, { threshold: 0.08, rootMargin: '0px 0px -40px 0px' });
-
-    aosElements.forEach((el) => {
-        if (!el.classList.contains('aos')) {
-            el.classList.add('aos');
-            // Stagger delay por posición dentro del grupo
-            const siblings = el.parentElement
-                ? [...el.parentElement.children].filter((child) => child.tagName === el.tagName)
-                : [];
-            const idx = siblings.indexOf(el);
-            if (idx > 0 && idx <= 5) {
-                el.classList.add(`aos-delay-${idx}`);
-            }
-        }
-        aosObserver.observe(el);
-    });
-} else {
-    // Fallback: mostrar elementos si el navegador no soporta IntersectionObserver
-    aosElements.forEach((el) => el.classList.add('aos-visible'));
+    }
 }
 
 // ===== QUICK QUOTE (WhatsApp prefilled) =====
